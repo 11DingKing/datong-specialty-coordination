@@ -40,7 +40,14 @@ func (h *handler) dispatch(w http.ResponseWriter, r *http.Request) {
 	u, _ := currentUser(r)
 	switch {
 	case path == "logout" && r.Method == "POST":
-		e := h.svc.Logout(r.Context(), r.Header.Get("X-Session-ID"))
+		sessionID := r.Header.Get("X-Session-ID")
+		if sessionID == "" {
+			token := r.Header.Get("Authorization")
+			if strings.HasPrefix(token, "Bearer ") {
+				sessionID = strings.TrimPrefix(token, "Bearer ")
+			}
+		}
+		e := h.svc.Logout(r.Context(), sessionID)
 		if e != nil {
 			writeErr(w, 400, e)
 			return

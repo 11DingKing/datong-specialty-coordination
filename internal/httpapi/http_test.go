@@ -10,6 +10,7 @@ import (
 	"github.com/11DingKing/datong-specialty-coordination/internal/storage/sqlite"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -56,6 +57,30 @@ func TestLoginReturnsSession(t *testing.T) {
 	}
 	if w.Header().Get("X-Request-ID") == "" {
 		t.Fatal("missing request id")
+	}
+}
+
+func TestLogoutRevokesBearerSession(t *testing.T) {
+	router := server(t)
+	login := httptest.NewRecorder()
+	router.ServeHTTP(login, httptest.NewRequest(http.MethodPost, "/v1/login", strings.NewReader(`{"Username":"coordinator","Password":"pw"}`)))
+	var payload map[string]string
+	if err := json.Unmarshal(login.Body.Bytes(), &payload); err != nil || payload["session_id"] == "" {
+		t.Fatalf("login payload: %s", login.Body.String())
+	}
+	logoutReq := httptest.NewRequest(http.MethodPost, "/v1/logout", nil)
+	logoutReq.Header.Set("Authorization", "Bearer "+payload["session_id"])
+	logout := httptest.NewRecorder()
+	router.ServeHTTP(logout, logoutReq)
+	if logout.Code != http.StatusNoContent {
+		t.Fatalf("logout status=%d body=%s", logout.Code, logout.Body.String())
+	}
+	protected := httptest.NewRecorder()
+	check := httptest.NewRequest(http.MethodPost, "/v1/logout", nil)
+	check.Header.Set("Authorization", "Bearer "+payload["session_id"])
+	router.ServeHTTP(protected, check)
+	if protected.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked session status=%d", protected.Code)
 	}
 }
 func TestLoginBadPayload(t *testing.T) {
